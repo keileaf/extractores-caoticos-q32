@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extractores E0–E4 paso a paso</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: técnico y sobrio, como una hoja de datos de laboratorio.
+   IDEA: una tubería de cálculo que muestra cada fórmula con los números reales del estado.
+   PICTURE: el atractor trazado en vivo; a su lado las etapas con fórmula, operación y resultado.
+   COLOUR and TYPE: blanco, tinta casi negra, un acento cobalto; Space Grotesk + Inter, cifras en mono.
+   LAYOUT: entrada arriba, figura y etapas en dos columnas, trama de salida y registro al final. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0d16);--ink:light-dark(#15171c,#e8eaf2);--mute:light-dark(#5d6270,#9aa0b2);
+--line:light-dark(#d9dce3,#2a2e3d);--soft:light-dark(#f3f5fa,#141827);--acc:light-dark(#1240e0,#7d97ff);--acc2:light-dark(#e7ecff,#1a2350);--err:light-dark(#b42318,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;margin:0}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<style>
+header h1{font-size:clamp(28px,4vw,42px);line-height:1.05;text-wrap:balance}
+header p{color:var(--mute);margin:.5em 0 0;max-width:75ch}
+.box{border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:20px}
+.box h2{font-size:19px;margin-bottom:10px}
+.inrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:700px){.inrow{grid-template-columns:minmax(0,1fr)}}
+.fld label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.fld input{width:100%;font:16px "JetBrains Mono",monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+.fld input.bad{border-color:var(--err)}
+.fld small{display:block;font:12px "JetBrains Mono",monospace;color:var(--mute);margin-top:4px;overflow-wrap:anywhere;min-height:1.4em}
+.opts{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin:12px 0}
+.opts label{display:flex;align-items:center;gap:6px;font-size:15px;min-height:44px}
+.opts input{accent-color:var(--acc);width:18px;height:18px}
+.msg{font-size:14px;color:var(--err);min-height:1.3em}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.chip{border:1px solid var(--line);border-radius:999px;min-height:40px;padding:0 14px;font:500 14px Inter,sans-serif;background:var(--bg);color:var(--ink)}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+#formula{display:block;margin-top:10px;font-size:15px}
+</style>
+<header>
+  <h1>Extractores E0–E4: del estado caótico al byte</h1>
+  <p>Escribe un estado (X, Y, Z) o deja que el atractor de Lorenz lo genere. Cada etapa muestra la fórmula, la operación con tus números y el resultado, hasta llegar al byte y a la trama de salida.</p>
+</header>
+
+<section class="box" aria-labelledby="h-in">
+  <h2 id="h-in">1. Valor de entrada</h2>
+  <div class="opts" role="radiogroup" aria-label="Formato de entrada">
+    <label><input type="radio" name="fmt" value="real" checked> Número real (se convierte a Q32.32)</label>
+    <label><input type="radio" name="fmt" value="int"> Entero Q32.32</label>
+  </div>
+  <div class="inrow">
+    <div class="fld"><label for="inX">X</label><input id="inX" value="0.1" inputmode="decimal" autocomplete="off"><small id="cvX"></small></div>
+    <div class="fld"><label for="inY">Y</label><input id="inY" value="0" inputmode="decimal" autocomplete="off"><small id="cvY"></small></div>
+    <div class="fld"><label for="inZ">Z</label><input id="inZ" value="0" inputmode="decimal" autocomplete="off"><small id="cvZ"></small></div>
+  </div>
+  <div class="opts">
+    <label><input type="checkbox" id="warm"> Aplicar 10,000 pasos de calentamiento antes del primer byte</label>
+  </div>
+  <div class="opts" style="margin:0">
+    <button class="pri" id="bApply">Usar este valor</button>
+    <button id="bEx1">Ejemplo: (0.1, 0, 0) del artículo</button>
+    <button id="bEx2">Ejemplo: X negativo</button>
+  </div>
+  <div class="msg" id="msg" role="alert"></div>
+  <div style="margin-top:8px"><b style="font-size:15px">2. Método de extracción</b>
+    <div class="chips" id="chips" role="tablist" aria-label="Métodos de extracción"></div>
+    <span id="formula" class="mono"></span>
+  </div>
+</section>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;margin-top:24px;align-items:start}
+@media(max-width:880px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{border:1px solid var(--line);border-radius:10px}
+.fig{position:relative;height:clamp(280px,36vw,400px)}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.figcap{display:flex;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+.state{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding:12px 14px;border-top:1px solid var(--line);font-size:14px}
+.state span{overflow-wrap:anywhere}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+label.sp{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+input[type=range]{accent-color:var(--acc);width:120px;height:44px}
+.hint{font-size:13px;color:var(--mute);margin-top:6px}
+</style>
+<div class="main">
+  <section>
+    <div class="panel">
+      <div class="fig"><canvas id="cv" aria-label="Trayectoria del atractor de Lorenz en el plano x–z"></canvas></div>
+      <div class="figcap"><span>Lorenz (σ=10, ρ=28, β=8/3), proyección x–z</span><span id="stepn" class="mono"></span></div>
+      <div class="state mono" id="st"></div>
+      <div class="figcap" id="cmp" aria-live="polite"></div>
+    </div>
+    <div class="ctrl">
+      <button class="pri" id="bPlay">▶ Reproducir</button>
+      <button id="bNext">Paso a paso ›</button>
+      <button id="bNew">Siguiente valor (RK4)</button>
+      <button id="bReset">Reiniciar</button>
+      <label class="sp">Velocidad <input type="range" id="spd" min="1" max="5" value="2"></label>
+    </div>
+    <div class="hint">Atajos: barra espaciadora = reproducir/pausa, flecha derecha = paso a paso.</div>
+  </section>
+
+<style>
+.stages{display:grid;gap:10px}
+.stg{border:1px solid var(--line);border-radius:10px;padding:12px 14px;opacity:.45;transition:opacity .35s,border-color .35s,background .35s}
+.stg.done{opacity:1}.stg.now{opacity:1;border-color:var(--acc);background:var(--acc2)}
+.stg h3{font-size:17px;display:flex;gap:10px;align-items:baseline}
+.stg h3 i{font-style:normal;font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--acc)}
+.stg .f{font-size:14px;color:var(--mute);margin:2px 0 6px}
+.calc{font-family:"JetBrains Mono",monospace;font-size:14px;overflow-wrap:anywhere;display:grid;gap:3px}
+.calc .fx{color:var(--acc)}
+.calc .res{font-weight:600}
+.n{font-size:13px;color:var(--mute);margin-top:4px}
+.bits{font-family:"JetBrains Mono",monospace;font-size:13px;line-height:1.9;overflow-wrap:anywhere}
+.bits u{text-decoration:none;color:var(--mute)}
+.bits em{font-style:normal;background:var(--acc);color:#fff;border-radius:3px;padding:0 3px}
+.byte{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.byte span{width:30px;height:34px;display:grid;place-items:center;border:1px solid var(--acc);border-radius:5px;font:600 15px "JetBrains Mono",monospace}
+.byte small{width:30px;text-align:center;font:11px "JetBrains Mono",monospace;color:var(--mute)}
+.big{font:600 clamp(26px,3vw,34px) "Space Grotesk",sans-serif;color:var(--acc)}
+.grid8{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-top:6px}
+@media(max-width:520px){.grid8{grid-template-columns:repeat(4,minmax(0,1fr))}.wlab{display:none!important}}
+.grid8 div{border:1px solid var(--line);border-radius:5px;padding:4px 2px;text-align:center;font-family:"JetBrains Mono",monospace}
+.grid8 div small{display:block;font-size:11px;color:var(--mute)}.grid8 div b{font-size:14px}
+.grid8 div.fr{background:var(--soft)}
+.grid8 div.hl{border-color:var(--acc);background:var(--acc);color:#fff}.grid8 div.hl small{color:#fff}
+.wlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:2px}
+.xt{font-family:"JetBrains Mono",monospace;font-size:14px;display:grid;grid-template-columns:auto auto auto;gap:0 14px;justify-content:start;margin-top:4px}
+.xt .r{border-top:1px solid var(--ink);padding-top:2px;font-weight:600;color:var(--acc)}
+.xt span:nth-child(3n+1){color:var(--mute)}
+details{margin-top:8px;font-size:14px}summary{cursor:pointer;color:var(--acc);font-weight:600;min-height:32px}
+table.rk{border-collapse:collapse;font:13px "JetBrains Mono",monospace;margin-top:6px}
+table.rk td,table.rk th{padding:3px 10px 3px 0;text-align:right;white-space:nowrap}
+table.rk th{color:var(--mute);font-weight:500;text-align:left}
+</style>
+  <section class="stages" id="stages" aria-live="polite"></section>
+</div>
+
+<style>
+.out{margin-top:28px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px}
+@media(max-width:880px){.out{grid-template-columns:minmax(0,1fr)}}
+.out h2{font-size:20px;margin-bottom:8px}
+.frame{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:10px}
+.frame .lab{font-size:13px;color:var(--mute);margin-bottom:2px}
+.stream{font:14px/1.9 "JetBrains Mono",monospace;overflow-wrap:anywhere;max-height:150px;overflow-y:auto}
+.stream span{margin-right:8px;white-space:nowrap}
+.stream span.last{background:var(--acc);color:#fff;border-radius:3px;padding:0 3px}
+.hist{display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid var(--line)}
+.hist i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;min-height:1px}
+.hcap{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+.empty{color:var(--mute);font-size:14px}
+.loghead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:28px 0 8px}
+.loghead h2{font-size:20px}
+ol.log{margin:0;padding:0 0 0 0;list-style:none;border:1px solid var(--line);border-radius:10px;max-height:300px;overflow-y:auto}
+ol.log li{font:13px/1.6 "JetBrains Mono",monospace;padding:6px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+ol.log li:first-child{background:var(--acc2)}
+</style>
+<div class="out">
+  <div>
+    <h2 id="outh">3. Trama de salida</h2>
+    <div class="frame">
+      <div><div class="lab">Trama binaria (8 bits por byte, el más reciente resaltado)</div><div class="stream" id="sBin"></div></div>
+      <div><div class="lab">Bytes en hexadecimal</div><div class="stream" id="sHex"></div></div>
+      <div><div class="lab">Bytes en decimal</div><div class="stream" id="sDec"></div></div>
+    </div>
+  </div>
+  <div><h2>Distribución (16 intervalos)</h2><div class="hist" id="hist"></div><div class="hcap"><span>0</span><span id="hn">0 bytes</span><span>255</span></div></div>
+</div>
+<div class="loghead"><h2>4. Registro de operaciones</h2><button id="bCopy">Copiar registro</button></div>
+<ol class="log" id="log"></ol>
+
+<style>
+.note{margin-top:32px;border-top:1px solid var(--line);padding-top:16px;color:var(--mute);font-size:14px;max-width:90ch}
+.note p{margin:.4em 0}
+</style>
+<div class="note">
+  <p id="mnote"></p>
+  <p>Ningún extractor modifica la dinámica: los cinco leen el mismo estado. u(S) es la representación de S en complemento a dos (64 bits); b₀ es su byte menos significativo y b₇ el más significativo. b₀–b₃ forman la parte fraccionaria y b₄–b₇ la entera. Al convertir un número real a Q32.32 se trunca hacia cero.</p>
+  <p><i>Página elaborada con IA (Claude, Anthropic). Implementación ilustrativa de Lorenz en Q32.32 con RK4 y truncamiento hacia cero, según las ecuaciones del artículo; puede no coincidir bit a bit con el firmware.</i></p>
+</div>
+</div>
+
+<script>
+{
+const B = 1n << 32n, P13 = 10n ** 13n, T64 = 1n << 64n;
+const $ = id => document.getElementById(id);
+const fmt = b => b.toLocaleString('es-MX');
+const abs = a => a < 0n ? -a : a;
+const real = b => { const s = b < 0n ? '-' : '', a = abs(b), ip = a / B, fp = ((a % B) * 10n ** 10n) / B; return `${s}${ip}.${fp.toString().padStart(10, '0')}`; };
+function parseReal(str) {
+  const m = str.trim().replace(/,/g, '').match(/^([+-]?)(\d*)(?:\.(\d*))?$/);
+  if (!m || (m[2] === '' && !m[3])) return null;
+  const sg = m[1] === '-' ? -1n : 1n, ip = BigInt(m[2] || '0'), fs = m[3] || '', k = BigInt(fs.length);
+  return sg * (((ip * 10n ** k + BigInt(fs || '0')) * B) / 10n ** k);
+}
+function parseInt64(str) { const t = str.trim().replace(/,/g, ''); return /^[+-]?\d+$/.test(t) ? BigInt(t) : null; }
+const SIG = 10n * B, RHO = 28n * B, BET = (8n * B) / 3n, D = 42949672n, D2 = D / 2n;
+const M = (a, c) => { const m = (abs(a) * abs(c)) / B; return ((a < 0n) !== (c < 0n)) ? -m : m; };
+const F = ([x, y, z]) => [M(SIG, y - x), M(x, RHO - z) - y, M(x, y) - M(BET, z)];
+const add = (u, v) => u.map((e, i) => e + v[i]);
+const sc = (s, v) => v.map(e => M(s, e));
+function rk4(u) {
+  const k1 = F(u), k2 = F(add(u, sc(D2, k1))), k3 = F(add(u, sc(D2, k2))), k4 = F(add(u, sc(D, k3)));
+  const w = k1.map((e, i) => (e + 2n * k2[i]) + 2n * k3[i] + k4[i]), t6 = w.map(e => e / 6n), inc = sc(D, t6);
+  return { u: add(u, inc), d: { prev: u, k1, k2, k3, k4, w, t6, inc } };
+}
+const u64 = S => BigInt.asUintN(64, S);
+const bj = (S, j) => Number((u64(S) >> BigInt(8 * j)) & 255n);
+const g = S => { let r = 0; for (let j = 0; j < 8; j++) r ^= bj(S, j); return r; };
+const b8 = v => v.toString(2).padStart(8, '0');
+const hx = v => '0x' + v.toString(16).toUpperCase().padStart(2, '0');
+const hx64 = S => '0x' + u64(S).toString(16).toUpperCase().padStart(16, '0');
+const L = (...a) => `<div class="calc">${a.join('')}</div>`;
+const fx = t => `<span class="fx">${t}</span>`, op = t => `<span>${t}</span>`, res = t => `<span class="res">${t}</span>`;
+
+function word(S, hl) {
+  let h = '';
+  for (let j = 7; j >= 0; j--) { const v = bj(S, j);
+    h += `<div class="${hl.includes(j) ? 'hl ' : ''}${j < 4 ? 'fr' : ''}"><small>b${j}</small><b>${v.toString(16).toUpperCase().padStart(2, '0')}</b><small>${b8(v)}</small></div>`; }
+  return `<div class="grid8">${h}</div><div class="wlab"><span>parte entera (b₇–b₄)</span><span>parte fraccionaria (b₃–b₀)</span></div>`;
+}
+const uline = (S, k = 'X') => S < 0n
+  ? op(`u(${k}) = ${k} + 2⁶⁴ = ${fmt(S)} + ${fmt(T64)}`) + res(`u(${k}) = ${fmt(u64(S))} = ${hx64(S)}`)
+  : op(`u(${k}) = ${k} (no negativo)`) + res(`u(${k}) = ${fmt(u64(S))} = ${hx64(S)}`);
+function xorTable(rows, label) {
+  const r = rows.reduce((a, [, v]) => a ^ v, 0);
+  return `<div class="xt">${rows.map(([l, v], i) => `<span>${i ? '⊕ ' : '  '}${l}</span><span>${b8(v)}</span><span>${hx(v)}</span>`).join('')}<span class="r">= ${label}</span><span class="r">${b8(r)}</span><span class="r">${hx(r)}</span></div>`;
+}
+function rkDetail(c) {
+  if (!c.rk) return `<div class="n">${c.src}</div>`;
+  const d = c.rk, row = (k, v) => `<tr><th>${k}</th>${v.map(e => `<td>${fmt(e)}</td>`).join('')}</tr>`;
+  return `<details><summary>Ver el cálculo RK4 de este paso</summary>
+  <div class="calc" style="margin-top:6px">${fx('F(U) = [ M(σ, Y−X),  M(X, ρ−Z) − Y,  M(X,Y) − M(β,Z) ]')}${fx('M(A,C) = sgn(AC)·⌊|A|·|C| / 2³²⌋')}
+  ${fx('K₁=F(U), K₂=F(U+M(D/2,K₁)), K₃=F(U+M(D/2,K₂)), K₄=F(U+M(D,K₃))')}${fx('W=(K₁+2K₂)+2K₃+K₄,  Uₙ₊₁ = Uₙ + M(D, ⌊W/6⌋),  D = 42,949,672')}</div>
+  <div class="scroll"><table class="rk"><tr><th></th><th>X</th><th>Y</th><th>Z</th></tr>${row('Uₙ', d.prev)}${row('K₁', d.k1)}${row('K₂', d.k2)}${row('K₃', d.k3)}${row('K₄', d.k4)}${row('W', d.w)}${row('⌊W/6⌋', d.t6)}${row('M(D,·)', d.inc)}${row('Uₙ₊₁', c.U)}</table></div></details>`;
+}
+const st0 = { t: 'Estado de entrada', f: 'Coordenada X del estado actual como entero Q32.32 (64 bits).',
+  v: c => L(op(`X = ${fmt(c.U[0])}`), op(`x = X / 2³² = ${real(c.U[0])}`)) + rkDetail(c) };
+const wordSt = (hl, t) => ({ t: t || 'Palabra de 64 bits u(X)', f: 'Representación en memoria (complemento a dos), dividida en 8 bytes.',
+  v: c => L(fx('u(X) = X mod 2⁶⁴'), uline(c.U[0])) + word(c.U[0], hl) });
+const outSt = { t: 'Byte de salida', f: 'Se agrega a la trama de salida.',
+  v: c => `<span class="big">${c.b}</span> <span class="mono">= ${hx(c.b)} = ${b8(c.b)}</span>` };
+const byteBoxes = v => `<div class="byte">${b8(v).split('').map(b => `<span>${b}</span>`).join('')}</div><div class="byte">${[7,6,5,4,3,2,1,0].map(i => `<small>b${i}</small>`).join('')}</div>`;
+
+const METHODS = {
+  E0: { name: 'E0 · Magnitud', formula: 'E0 = ⌊ |X|·10¹³ / 2³² ⌋ mod 256',
+    note: '<b>E0:</b> como x = X/2³², equivale a ⌊|x|·10¹³⌋ mod 256. Como 10¹³/2³² ≈ 2328.31, multiplica el entero Q32.32 por ≈ 2328.31 y conserva los 8 bits menos significativos. En el artículo: 1 marca original y 21 incidencias NIST en los seis atractores.',
+    byte: U => Number((abs(U[0]) * P13 / B) % 256n),
+    log: U => { const qq = abs(U[0]) * P13 / B; return `⌊|X|·10¹³/2³²⌋ = ${fmt(qq)} → mod 256`; },
+    stages: [st0,
+      { t: 'Magnitud |X|', f: 'Se descarta el signo.',
+        v: c => L(fx('|X|'), op(`|${fmt(c.U[0])}|`), res(`= ${fmt(abs(c.U[0]))}`)) },
+      { t: 'Multiplicar por 10¹³', f: 'Lleva los dígitos finos de x a la parte entera.',
+        v: c => { const p = abs(c.U[0]) * P13; return L(fx('|X| × 10¹³'), op(`${fmt(abs(c.U[0]))} × ${fmt(P13)}`), res(`= ${fmt(p)}`)) + `<div class="n">Ocupa ${p.toString(2).length} bits: excede 64 bits.</div>`; } },
+      { t: 'Dividir entre 2³² (piso)', f: 'División entera; equivale a ⌊|x|·10¹³⌋.',
+        v: c => { const p = abs(c.U[0]) * P13, qq = p / B, s = qq.toString(2), hi = s.slice(0, -8), lo = s.slice(-8).padStart(8, '0');
+          return L(fx('⌊ (|X|·10¹³) / 2³² ⌋'), op(`⌊ ${fmt(p)} / ${fmt(B)} ⌋`), res(`= ${fmt(qq)}`)) + `<div class="bits"><u>${hi.replace(/(.{8})(?=.)/g, '$1 ')}</u> <em>${lo}</em></div><div class="n">En binario; resaltados los 8 bits que conserva el módulo.</div>`; } },
+      { t: 'Módulo 256', f: 'Residuo de dividir entre 256 = los 8 bits menos significativos.',
+        v: c => { const qq = abs(c.U[0]) * P13 / B; return L(fx('q mod 256'), op(`${fmt(qq)} mod 256`), op(`= ${fmt(qq)} − 256 × ${fmt(qq / 256n)}`), res(`= ${c.b}`)) + byteBoxes(c.b); } },
+      outSt] },
+  E1: { name: 'E1 · Byte inferior', formula: 'E1 = b₀(X) = u(X) mod 256   (bits 0–7)',
+    note: '<b>E1:</b> toma los 8 bits menos significativos de la parte fraccionaria, los que representan los cambios más pequeños del estado (2⁻³² a 2⁻²⁵). En el artículo: 9 marcas originales y 22 incidencias NIST.',
+    byte: U => bj(U[0], 0), log: U => `u(X) = ${hx64(U[0])} → b₀`,
+    stages: [st0, wordSt([]),
+      { t: 'Seleccionar b₀ (bits 0–7)', f: 'Byte menos significativo de la parte fraccionaria.',
+        v: c => L(fx('b₀ = u(X) mod 256'), op(`${fmt(u64(c.U[0]))} mod 256`), res(`= ${c.b} = ${hx(c.b)}`)) + word(c.U[0], [0]) },
+      outSt] },
+  E2: { name: 'E2 · Byte fraccionario', formula: 'E2 = b₃(X) = ⌊u(X) / 2²⁴⌋ mod 256   (bits 24–31)',
+    note: '<b>E2:</b> toma los 8 bits superiores de la parte fraccionaria (2⁻⁸ a 2⁻¹). Cambian lentamente entre pasos consecutivos, lo que explica que E2 concentrara 554 de las 574 incidencias NIST del artículo.',
+    byte: U => bj(U[0], 3), log: U => `u(X) = ${hx64(U[0])} → b₃`,
+    stages: [st0, wordSt([]),
+      { t: 'Seleccionar b₃ (bits 24–31)', f: 'Desplazar 24 bits a la derecha y quedarse con 8.',
+        v: c => { const sh = u64(c.U[0]) >> 24n; return L(fx('b₃ = ⌊u(X) / 2²⁴⌋ mod 256'), op(`⌊ ${fmt(u64(c.U[0]))} / ${fmt(1n << 24n)} ⌋ = ${fmt(sh)}`), op(`${fmt(sh)} mod 256`), res(`= ${c.b} = ${hx(c.b)}`)) + word(c.U[0], [3]); } },
+      outSt] },
+  E3: { name: 'E3 · Plegado XOR de X', formula: 'E3 = g(X) = b₀ ⊕ b₁ ⊕ … ⊕ b₇',
+    note: '<b>E3:</b> combina con XOR los ocho bytes de X, así que el resultado depende de toda la palabra. Fue el mejor extractor en el artículo: 0 marcas originales y 13 incidencias NIST (todas NonOverlappingTemplate con 96/100). Lorenz/E3 es la combinación usada en la aplicación.',
+    byte: U => g(U[0]), log: U => `g(X) = ${[7,6,5,4,3,2,1,0].map(j => hx(bj(U[0], j))).join('⊕')}`,
+    stages: [st0, wordSt([0, 1, 2, 3, 4, 5, 6, 7]),
+      { t: 'Plegado XOR', f: 'XOR bit a bit: el resultado es 1 donde hay un número impar de unos en la columna.',
+        v: c => L(fx('g(X) = b₇ ⊕ b₆ ⊕ … ⊕ b₀')) + xorTable([7, 6, 5, 4, 3, 2, 1, 0].map(j => ['b' + j, bj(c.U[0], j)]), 'g(X)') },
+      outSt] },
+  E4: { name: 'E4 · XOR de X, Y y Z', formula: 'E4 = g(X) ⊕ g(Y) ⊕ g(Z)',
+    note: '<b>E4:</b> pliega cada coordenada con XOR y combina los tres resultados, así que el byte depende de las tres coordenadas. En el artículo: 9 marcas originales y 31 incidencias NIST.',
+    byte: U => g(U[0]) ^ g(U[1]) ^ g(U[2]), log: U => `${hx(g(U[0]))}⊕${hx(g(U[1]))}⊕${hx(g(U[2]))}`,
+    stages: [{ t: 'Estado de entrada', f: 'Las tres coordenadas como enteros Q32.32.',
+        v: c => L(...['X', 'Y', 'Z'].map((k, i) => op(`${k} = ${fmt(c.U[i])}  (${real(c.U[i])})`))) + rkDetail(c) },
+      { t: 'Palabras u(X), u(Y), u(Z)', f: 'Cada coordenada como 8 bytes (complemento a dos).',
+        v: c => ['X', 'Y', 'Z'].map((k, i) => L(res(`u(${k}) = ${hx64(c.U[i])}`)) + word(c.U[i], [])).join('') },
+      { t: 'Plegar cada coordenada', f: 'g(S) es el XOR de los ocho bytes de S.',
+        v: c => ['X', 'Y', 'Z'].map((k, i) => L(op(`g(${k}) = ${[7,6,5,4,3,2,1,0].map(j => bj(c.U[i], j).toString(16).toUpperCase().padStart(2, '0')).join(' ⊕ ')}`), res(`= ${hx(g(c.U[i]))} = ${b8(g(c.U[i]))}`))).join('') },
+      { t: 'Combinar las tres', f: 'XOR de los tres bytes plegados.',
+        v: c => xorTable([['g(X)', g(c.U[0])], ['g(Y)', g(c.U[1])], ['g(Z)', g(c.U[2])]], 'E4') },
+      outSt] }
+};
+
+const WARM = 10000, TRAIL = 2600;
+let U, n, trail, cur, stage = 0, timer = null, meth = 'E0';
+const hist = { E0: [], E1: [], E2: [], E3: [], E4: [] }, logs = { E0: [], E1: [], E2: [], E3: [], E4: [] };
+const toR = u => u.map(e => Number(e) / 2 ** 32);
+function setCur(rkd, src) { cur = { U: U.slice(), rk: rkd, src, n, done: false }; cur.b = METHODS[meth].byte(U); stage = 0; render(); draw(); }
+function start(U0, warm) {
+  U = U0.slice(); n = 0; trail = [toR(U)];
+  for (const k in hist) { hist[k].length = 0; logs[k].length = 0; }
+  if (warm) { for (; n < WARM; n++) { U = rk4(U).u; if (n > WARM - TRAIL) trail.push(toR(U)); } setCur(null, `Estado tras ${fmt(BigInt(WARM))} pasos de calentamiento desde el valor introducido.`); }
+  else setCur(null, 'Valor introducido por el usuario (sin paso RK4).');
+}
+function newValue() {
+  const r = rk4(U); U = r.u; n++;
+  trail.push(toR(U)); if (trail.length > TRAIL) trail.shift();
+  setCur(r.d, '');
+}
+function finish() {
+  if (cur.done) return; cur.done = true;
+  for (const k in METHODS) { const b = METHODS[k].byte(cur.U); hist[k].push(b);
+    logs[k].unshift(`#${cur.n}  X=${fmt(cur.U[0])}${k === 'E4' ? `  Y=${fmt(cur.U[1])}  Z=${fmt(cur.U[2])}` : ''}  |  ${METHODS[k].log(cur.U)} = ${b} (${hx(b)}, ${b8(b)})`);
+    if (logs[k].length > 200) logs[k].pop(); }
+}
+function nextStage() { const Ls = METHODS[meth].stages.length; if (stage < Ls - 1) { stage++; if (stage === Ls - 1) finish(); render(); } else newValue(); }
+function setMethod(m) { meth = m; cur.b = METHODS[m].byte(cur.U); stage = 0; render(); }
+
+$('chips').innerHTML = Object.entries(METHODS).map(([k, m]) => `<button class="chip" role="tab" data-m="${k}">${m.name}</button>`).join('');
+$('chips').onclick = e => { const b = e.target.closest('[data-m]'); if (b) setMethod(b.dataset.m); };
+
+function render() {
+  const Mt = METHODS[meth], STG = Mt.stages;
+  document.querySelectorAll('#chips .chip').forEach(b => { const on = b.dataset.m === meth; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $('formula').textContent = Mt.formula; $('mnote').innerHTML = Mt.note;
+  $('stages').innerHTML = STG.map((s, i) => `<div class="stg ${i < stage ? 'done' : i === stage ? 'now' : ''}">
+    <h3><i>${i + 1}/${STG.length}</i>${s.t}</h3><div class="f">${s.f}</div><div class="v">${i <= stage ? s.v(cur) : ''}</div></div>`).join('');
+  $('stepn').textContent = `paso ${fmt(BigInt(cur.n))}`;
+  $('st').innerHTML = ['X', 'Y', 'Z'].map((k, i) => `<b>${k}</b><span>${fmt(cur.U[i])} → ${real(cur.U[i])}</span>`).join('');
+  $('cmp').innerHTML = cur.done ? `<span>Mismo estado, cinco lecturas:</span><span class="mono">${Object.keys(METHODS).map(k => `${k}=${METHODS[k].byte(cur.U)}`).join(' · ')}</span>` : '<span>Completa las etapas para comparar los cinco extractores en este estado.</span>';
+  const bs = hist[meth], last = bs.length - 1, emp = '<span class="empty">Aún no hay bytes con este método: usa Reproducir o Paso a paso.</span>';
+  $('outh').textContent = `3. Trama de salida (${meth})`;
+  const sp = f => bs.length ? bs.map((b, i) => `<span${i === last ? ' class="last"' : ''}>${f(b)}</span>`).join('') : emp;
+  $('sBin').innerHTML = sp(b8); $('sHex').innerHTML = sp(b => b.toString(16).toUpperCase().padStart(2, '0')); $('sDec').innerHTML = sp(b => b);
+  ['sBin', 'sHex', 'sDec'].forEach(id => { const e = $(id); e.scrollTop = e.scrollHeight; });
+  const h = new Array(16).fill(0); bs.forEach(b => h[b >> 4]++); const mx = Math.max(1, ...h);
+  $('hist').innerHTML = h.map((v, i) => `<i style="height:${v / mx * 100}%" title="${i * 16}–${i * 16 + 15}: ${v}"></i>`).join('');
+  $('hn').textContent = `${bs.length} bytes`;
+  const lg = logs[meth]; const ol = $('log'); ol.innerHTML = '';
+  if (!lg.length) { const li = document.createElement('li'); li.textContent = 'El registro aparece al completar el primer byte.'; ol.append(li); }
+  lg.forEach(t => { const li = document.createElement('li'); li.textContent = t; ol.append(li); });
+}
+
+const cv = $('cv'), ctx = cv.getContext('2d');
+function draw() {
+  if (!trail) return;
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = r.width, H = r.height, pad = 18, ink = getComputedStyle(document.body).color, acc = getComputedStyle($('bPlay')).backgroundColor;
+  const sx = x => pad + (x + 25) / 50 * (W - 2 * pad), sz = z => H - pad - (z - 2) / 50 * (H - 2 * pad);
+  ctx.clearRect(0, 0, W, H); ctx.lineWidth = 0.7; ctx.strokeStyle = ink; ctx.globalAlpha = 0.35; ctx.beginPath();
+  trail.forEach(([x, , z], i) => i ? ctx.lineTo(sx(x), sz(z)) : ctx.moveTo(sx(x), sz(z))); ctx.stroke();
+  ctx.globalAlpha = 1; const [x, , z] = trail[trail.length - 1];
+  ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(Math.min(W - 6, Math.max(6, sx(x))), Math.min(H - 6, Math.max(6, sz(z))), 6, 0, 7); ctx.fill();
+  ctx.font = '13px Inter,sans-serif'; ctx.fillStyle = ink; ctx.globalAlpha = .7; ctx.fillText('x', W - pad - 8, H - 6); ctx.fillText('z', 6, pad + 4); ctx.globalAlpha = 1;
+}
+const ro = new ResizeObserver(draw); ro.observe(cv);
+
+const fmtSel = () => document.querySelector('input[name=fmt]:checked').value;
+function readInputs(show) {
+  const out = []; let ok = true;
+  ['X', 'Y', 'Z'].forEach(k => {
+    const el = $('in' + k), v = fmtSel() === 'real' ? parseReal(el.value) : parseInt64(el.value);
+    const bad = v === null || v >= (1n << 63n) || v < -(1n << 63n);
+    el.classList.toggle('bad', bad); ok = ok && !bad;
+    $('cv' + k).textContent = bad ? 'Valor no válido' : (fmtSel() === 'real' ? `Q32.32: ${fmt(v)}` : `real: ${real(v)}`);
+    out.push(v);
+  });
+  if (show) $('msg').textContent = ok ? '' : 'Revisa los valores marcados: usa números como 0.1, -12.5 o un entero Q32.32.';
+  return ok ? out : null;
+}
+['inX', 'inY', 'inZ'].forEach(id => $(id).addEventListener('input', () => readInputs(false)));
+document.querySelectorAll('input[name=fmt]').forEach(r => r.addEventListener('change', () => {
+  ['X', 'Y', 'Z'].forEach(k => { const el = $('in' + k), v = fmtSel() === 'int' ? parseReal(el.value) : parseInt64(el.value);
+    if (v !== null) el.value = fmtSel() === 'int' ? v.toString() : real(v); });
+  readInputs(false);
+}));
+function apply() { const v = readInputs(true); if (!v) return; stopPlay(); start(v, $('warm').checked); }
+$('bApply').onclick = apply;
+const setIn = (a, w) => { document.querySelector('input[value=real]').checked = true; ['X', 'Y', 'Z'].forEach((k, i) => $('in' + k).value = a[i]); $('warm').checked = w; apply(); };
+$('bEx1').onclick = () => setIn(['0.1', '0', '0'], true);
+$('bEx2').onclick = () => setIn(['-7.8', '-3.25', '21.5'], false);
+
+const delay = () => [0, 1500, 950, 600, 320, 120][+$('spd').value];
+function stopPlay() { if (timer) { clearTimeout(timer); timer = null; } $('bPlay').textContent = '▶ Reproducir'; }
+function play() {
+  if (timer) { stopPlay(); return; }
+  $('bPlay').textContent = '❚❚ Pausa';
+  const tick = () => { nextStage(); timer = setTimeout(tick, stage === 0 ? delay() * 1.6 : delay()); };
+  timer = setTimeout(tick, delay() / 2);
+}
+$('bPlay').onclick = play;
+$('bNext').onclick = () => { stopPlay(); nextStage(); };
+$('bNew').onclick = () => { if (stage < METHODS[meth].stages.length - 1) finish(); newValue(); };
+$('bReset').onclick = () => { stopPlay(); apply(); };
+$('bCopy').onclick = async () => {
+  const t = `Registro ${meth} (${METHODS[meth].formula})\n` + logs[meth].slice().reverse().join('\n');
+  try { await navigator.clipboard.writeText(t); $('bCopy').textContent = 'Copiado'; } catch (e) { $('bCopy').textContent = 'No se pudo copiar'; }
+  setTimeout(() => $('bCopy').textContent = 'Copiar registro', 1600);
+};
+document.addEventListener('keydown', e => { if (['INPUT', 'BUTTON', 'SUMMARY'].includes(e.target.tagName) && e.key === ' ') return;
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); stopPlay(); nextStage(); } if (e.key === ' ') { e.preventDefault(); play(); } });
+
+readInputs(false);
+$('warm').checked = true; start(readInputs(false), true);
+}
+</script>
+</body>
+</html>
